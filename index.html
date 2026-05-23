@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>83 JUNIOR LEAGUE - PRO EVOLUTION</title>
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <style>
+        :root { 
+            --bg-color: #050505; 
+            --card-bg: #121212; 
+            --accent-color: #ffd700; 
+            --accent-glow: rgba(255, 215, 0, 0.4);
+            --text-color: #ffffff; 
+            --text-secondary: #aaaaaa; 
+        }
+        
+        * { box-sizing: border-box; }
+        
+        body { 
+            font-family: 'Arial Black', sans-serif; 
+            background: linear-gradient(135deg, #000000 0%, #0d0d0d 100%);
+            color: var(--text-color); 
+            margin: 0; 
+            padding: 15px; 
+            min-height: 100vh;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #050505; }
+        ::-webkit-scrollbar-thumb { background: var(--accent-color); border-radius: 10px; }
+
+        .container { max-width: 650px; margin: 0 auto; }
+        
+        #auth-overlay { 
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+            background: rgba(0, 0, 0, 0.95); backdrop-filter: blur(5px);
+            display: flex; justify-content: center; align-items: center; z-index: 9999; 
+        }
+        
+        .auth-box { 
+            background: var(--card-bg); padding: 40px; border-radius: 20px; 
+            border: 1px solid #333; box-shadow: 0 10px 30px rgba(0,0,0,0.8), 0 0 15px var(--accent-glow);
+            text-align: center; width: 320px; 
+            animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        h1, h2, h3 { text-transform: uppercase; letter-spacing: 1px; }
+        header h1 { text-align: center; color: var(--accent-color); text-shadow: 0 2px 5px rgba(0,0,0,0.5); }
+        
+        input, select, textarea, button { 
+            width: 100%; padding: 14px; margin: 10px 0; border-radius: 8px; 
+            border: 1px solid #333; background: #0a0a0a; color: #fff; 
+            font-family: 'Arial', sans-serif; transition: all 0.3s ease;
+        }
+        
+        textarea { resize: vertical; min-height: 80px; }
+        input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent-color); box-shadow: 0 0 8px var(--accent-glow); }
+        
+        button { 
+            background: var(--accent-color); color: #000; font-weight: bold; font-family: 'Arial Black', sans-serif;
+            cursor: pointer; text-transform: uppercase; border: none; letter-spacing: 1px;
+        }
+        
+        button:hover { transform: translateY(-2px); box-shadow: 0 5px 15px var(--accent-glow); }
+        
+        .btn-danger { background: #cc0000; color: white; }
+        .btn-edit { background: #444; color: white; border: 1px solid #666; }
+
+        .app-section { display: none; margin-top: 20px; animation: fadeIn 0.4s ease-out; }
+        .app-section.active { display: block; }
+        
+        table { width: 100%; border-collapse: separate; border-spacing: 0 5px; margin-top: 15px; }
+        th, td { background: var(--card-bg); padding: 12px; text-align: center; border: 1px solid #222; }
+        th { color: var(--accent-color); text-transform: uppercase; border-bottom: 2px solid var(--accent-color); }
+        
+        .nav-tabs { display: flex; gap: 8px; margin-bottom: 20px; overflow-x: auto; padding-bottom: 5px; }
+        .nav-btn { 
+            background: #1a1a1a; color: #fff; padding: 12px; border-radius: 10px; 
+            cursor: pointer; flex: 1; border: 1px solid #333; font-size: 14px; 
+            min-width: 50px; display: flex; justify-content: center; align-items: center;
+        }
+        .nav-btn.active { background: var(--accent-color); color: #000; border-color: var(--accent-color); transform: scale(1.05); box-shadow: 0 0 10px var(--accent-glow); }
+        
+        .match-card, .team-card { 
+            background: var(--card-bg); border: 1px solid #333; padding: 20px; 
+            border-radius: 12px; margin-bottom: 15px; transition: transform 0.2s;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+        .match-card:hover, .team-card:hover { transform: translateY(-3px); border-color: #555; }
+        
+        .chat-msg { background: #1a1a1a; padding: 12px; margin-bottom: 8px; border-radius: 8px; border-left: 4px solid var(--accent-color); font-family: 'Arial', sans-serif; font-size: 14px; }
+        .event-card { border-color: #ff9900 !important; background: linear-gradient(135deg, #2a1b00 0%, #1a1a1a 100%) !important; box-shadow: 0 0 10px rgba(255, 153, 0, 0.2); }
+
+        .badge { font-size: 10px; background: var(--accent-color); color: #000; padding: 3px 6px; border-radius: 4px; margin-left: 5px; font-weight: bold; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes popIn { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(1080deg); } }
+    </style>
+</head>
+<body>
+
+    <div id="auth-overlay">
+        <div class="auth-box">
+            <h2 style="color: var(--accent-color);">83 JUNIOR LEAGUE</h2>
+            <p style="color: var(--text-secondary); font-family: 'Arial', sans-serif; font-size: 12px; margin-bottom: 20px;">PORTAIL DE CONNEXION</p>
+            <select id="user-selector">
+                <option value="Enzo (Admin)">👑 Enzo (Admin)</option>
+                <option value="Tessa">⚽ Tessa</option>
+                <option value="Chehine">⚡ Chehine</option>
+                <option value="Antoine">🔮 Antoine</option>
+                <option value="Seif">🛡️ Seif</option>
+            </select>
+            <input type="password" id="pass-field" placeholder="Mot de passe">
+            <button onclick="checkAuth()">Se Connecter</button>
+            <p id="auth-error" style="color:#ff4444; display:none; font-family: 'Arial', sans-serif; font-size: 13px; margin-top: 15px;">⚠️ Mot de passe incorrect</p>
+        </div>
+    </div>
+
+    <div class="container" id="main-content" style="display:none;">
+        <header><h1>83 JR LEAGUE</h1></header>
+        <div class="nav-tabs">
+            <button class="nav-btn active" onclick="switchSection('classement', this)">📊</button>
+            <button class="nav-btn" onclick="switchSection('annonces', this)">📢</button>
+            <button class="nav-btn" onclick="switchSection('equipes', this)">👥</button>
+            <button class="nav-btn" onclick="switchSection('matchs', this)">⚽</button>
+            <button class="nav-btn" onclick="switchSection('discussion', this)">💬</button>
+            <button class="nav-btn" onclick="switchSection('coup-de-chance', this)">🎲</button>
+            <button class="nav-btn" onclick="switchSection('roue', this)">🎡</button>
+            <button class="nav-btn" onclick="switchSection('deluxe', this)">⭐</button>
+            <button class="nav-btn" id="admin-tab" style="display:none;" onclick="switchSection('admin', this)">⚙️</button>
+        </div>
+
+        <section id="classement" class="app-section active">
+            <h2>Classement</h2>
+            <table>
+                <thead><tr><th>Équipe</th><th>MJ</th><th>Pts</th></tr></thead>
+                <tbody id="table-body"></tbody>
+            </table>
+        </section>
+
+        <section id="annonces" class="app-section">
+            <h2>Annonces Importantes</h2>
+            <div id="annonces-list"></div>
+        </section>
+        
+        <section id="equipes" class="app-section">
+            <h2>Effectifs</h2>
+            <div id="team-list"></div>
+        </section>
+        
+        <section id="matchs" class="app-section">
+            <h2>Calendrier & Événements</h2>
+            <div id="event-list"></div>
+            <div id="match-list"></div>
+        </section>
+        
+        <section id="discussion" class="app-section">
+            <h2>Discussion</h2>
+            <div id="chat-box" style="height: 250px; overflow-y: scroll; background: var(--card-bg); padding: 15px; margin-bottom: 10px; border-radius: 12px; border: 1px solid #333;"></div>
+            <div style="display: flex; gap: 10px;">
+                <input type="text" id="chat-input" placeholder="Écrire un message..." style="margin: 0;">
+                <button onclick="sendMessage()" style="margin: 0; width: 120px;">Envoyer</button>
+            </div>
+        </section>
+        
+        <section id="coup-de-chance" class="app-section">
+            <h2>Coup de Chance</h2>
+            <p style="font-family: 'Arial', sans-serif; color: var(--text-secondary); font-size: 14px;">Simulez un match rapide de 20 minutes.</p>
+            <select id="lucky-home"></select>
+            <select id="lucky-away"></select>
+            <button onclick="generateRandomMatch()">Simuler le Match</button>
+            <div id="result-match" style="margin-top: 15px;"></div>
+        </section>
+
+        <section id="roue" class="app-section">
+            <h2>Roue de la Fortune 🎡</h2>
+            <div class="team-card" style="text-align: center;">
+                <p style="font-family: 'Arial', sans-serif; color: var(--text-secondary); margin-bottom: 20px;">
+                    Tournez la roue pour tenter de gagner un badge exclusif ou un accès anticipé à l'Édition Deluxe ! (1 lancer par jour)
+                </p>
+                <div style="font-size: 50px; margin: 20px 0;" id="wheel-icon">🎡</div>
+                <button id="spin-btn" onclick="spinWheel()" style="width: 200px; padding: 15px; font-size: 16px;">Tirer au sort</button>
+                <div id="wheel-result" style="margin-top: 20px; font-size: 16px; min-height: 60px; font-family: 'Arial', sans-serif;"></div>
+            </div>
+        </section>
+
+        <section id="deluxe" class="app-section">
+            <h2>Édition Deluxe 🏆</h2>
+            <div class="match-card" style="border-color: var(--accent-color); position: relative; overflow: hidden;">
+                <div style="position: absolute; top: -20px; right: -20px; width: 100px; height: 100px; background: var(--accent-color); filter: blur(50px); opacity: 0.2;"></div>
+                <h3 style="color: var(--accent-color); margin-top: 0;">Sortie imminente !</h3>
+                <p style="font-family: 'Arial', sans-serif; line-height: 1.5;">L'Édition Deluxe de l'application arrive officiellement <strong>avant le mois de juin</strong>.</p>
+                <hr style="border-color: #333; margin: 15px 0;">
+                <h4 style="margin-bottom: 10px;">📜 Instructions pour l'obtenir :</h4>
+                <ul style="font-family: 'Arial', sans-serif; color: var(--text-secondary); line-height: 1.6; padding-left: 20px;">
+                    <li>Restez actifs sur l'application classique.</li>
+                    <li>Participez aux événements et matchs prévus.</li>
+                    <li>Gagnez-la via la <strong>Roue de la Fortune</strong> 🎡.</li>
+                </ul>
+            </div>
+        </section>
+
+        <section id="admin" class="app-section">
+            <h2>Panneau Admin</h2>
+            
+            <div class="team-card" style="border-color: #00bfff;">
+                <h3 style="margin-top: 0; color: #00bfff;">📢 Publier une Annonce</h3>
+                <input type="text" id="annonce-title" placeholder="Titre de l'annonce">
+                <textarea id="annonce-text" placeholder="Rédigez votre message ici..."></textarea>
+                <input type="text" id="annonce-img" placeholder="URL d'une image (Optionnel)">
+                <select id="annonce-mention">
+                    <option value="">-- Mentionner quelqu'un (Optionnel) --</option>
+                    <option value="@Tous">@Tous</option>
+                    <option value="@Tessa">@Tessa</option>
+                    <option value="@Chehine">@Chehine</option>
+                    <option value="@Antoine">@Antoine</option>
+                    <option value="@Seif">@Seif</option>
+                </select>
+                <button onclick="postAnnonce()" style="background: #00bfff; color: #000;">Publier l'annonce</button>
+            </div>
+
+            <div class="team-card" style="border-color: #44ff44;">
+                <h3 style="margin-top: 0; color: #44ff44;">Mettre à jour le Classement</h3>
+                <select id="edit-class-team"></select>
+                <div style="display: flex; gap: 10px;">
+                    <input type="number" id="edit-class-mj" placeholder="Matchs Joués" style="flex: 1;">
+                    <input type="number" id="edit-class-pts" placeholder="Points (Pts)" style="flex: 1;">
+                </div>
+                <button onclick="updateClassement()" style="background: #44ff44; color: #000;">Valider les Statistiques</button>
+            </div>
+
+            <div class="team-card">
+                <h3 style="margin-top: 0;">Planifier un Match</h3>
+                <select id="home-team"></select>
+                <select id="away-team"></select>
+                <input type="date" id="match-date">
+                <input type="time" id="match-time">
+                <input type="text" id="match-place" placeholder="Lieu du match">
+                <button onclick="addMatch()">Créer le match</button>
+            </div>
+
+            <div class="team-card">
+                <h3 style="margin-top: 0;">Créer un Événement</h3>
+                <select id="event-type">
+                    <option value="🏆 Tournoi">🏆 Tournoi</option>
+                    <option value="🏟️ Journée Rassemblée">🏟️ Journée Rassemblée</option>
+                    <option value="🏅 Mini Tournoi">🏅 Mini Tournoi</option>
+                </select>
+                <input type="date" id="event-date">
+                <button onclick="createEvent()">Lancer l'Événement</button>
+            </div>
+
+            <div class="team-card">
+                <h3 style="margin-top: 0;">Gestion des Joueurs</h3>
+                <select id="manage-user">
+                    <option value="Tessa">Tessa</option>
+                    <option value="Chehine">Chehine</option>
+                    <option value="Antoine">Antoine</option>
+                    <option value="Seif">Seif</option>
+                </select>
+                <button onclick="actionUser('ban')" class="btn-danger">Bannir l'utilisateur</button>
+                <button onclick="actionUser('urgency')" style="background: #ff8c00; color: #fff;">Envoyer Urgence ⚠️</button>
+                <button onclick="actionUser('admin')" style="background: #00b300; color: #fff;">Donner Permissions Admin</button>
+            </div>
+
+        </section>
+    </div>
+
+    <script>
+        let currentUser = "";
+        const badgesPossibles = ["🌟 Star", "🔥 Buteur", "🛡️ Mur", "⚡ Rapide", "🎯 Sniper"];
+        const data = {
+            equipes: [
+                { nom: "FC MALAGASY", joueurs: ["Enzo", "Arron", "Lucas", "Tessa", "Malik", "Ilyes M", "Chehine"] },
+                { nom: "FC GØMEZ", joueurs: ["Antoine", "Fraco", "Rosé", "Joueur Mystère"] },
+                { nom: "FC MESS", joueurs: ["Younes", "Seif", "Saïd", "Chedi"] },
+                { nom: "FC NOUVELLE GEN", joueurs: ["Joueur 1", "Joueur 2"] },
+                { nom: "LES SEYNOIS", joueurs: ["Yakin", "Ilyes", "Mariam"] }
+            ]
+        };
+
+        // --- 📡 DÉBUT DU SYSTÈME EN LIGNE (ZÉRO CONFIG) ---
+        const mqttClient = mqtt.connect('wss://broker.emqx.io:8083/mqtt');
+        const topicId = '83-jr-league-secret-topic-enzo'; // Canal secret de ton équipe
+
+        mqttClient.on('connect', () => {
+            console.log("Connecté au serveur en ligne !");
+            mqttClient.subscribe(topicId);
+        });
+
+        mqttClient.on('message', (topic, message) => {
+            if (topic === topicId) {
+                let remoteData = JSON.parse(message.toString());
+                let hasChanges = false;
+                
+                // Mettre à jour les données locales si elles sont différentes
+                for (let key in remoteData) {
+                    if (localStorage.getItem(key) !== remoteData[key]) {
+                        localStorage.setItem(key, remoteData[key]);
+                        hasChanges = true;
+                    }
+                }
+                
+                // Si de nouvelles données sont arrivées et que l'utilisateur est connecté, on rafraîchit l'écran
+                if (hasChanges && currentUser !== "") {
+                    renderClassement();
+                    renderMatchs();
+                    renderEvents();
+                    renderChat();
+                    renderAnnonces();
+                }
+            }
+        });
+
+        function syncData() {
+            let allLocalData = {};
+            for(let i=0; i<localStorage.length; i++) {
+                let key = localStorage.key(i);
+                allLocalData[key] = localStorage.getItem(key);
+            }
+            // Envoi instantané à tous les autres joueurs
+            mqttClient.publish(topicId, JSON.stringify(allLocalData), { retain: true });
+        }
+        // --- 📡 FIN DU SYSTÈME EN LIGNE ---
+
+
+        function isAdmin() {
+            let extraAdmins = JSON.parse(localStorage.getItem('extra_admins') || "[]");
+            return currentUser === "Enzo (Admin)" || extraAdmins.includes(currentUser);
+        }
+
+        function checkAuth() {
+            const userSelection = document.getElementById('user-selector').value;
+            const pass = document.getElementById('pass-field').value;
+            
+            let bannedUsers = JSON.parse(localStorage.getItem('banned_users') || "[]");
+            if(bannedUsers.includes(userSelection)) {
+                alert("⛔ Accès refusé : Vous avez été banni de l'application.");
+                return;
+            }
+
+            let isAuth = false;
+            let simpleUsername = userSelection.replace(" (Admin)", "");
+            let malagasyPlayers = data.equipes.find(e => e.nom === "FC MALAGASY").joueurs;
+
+            if (userSelection === "Enzo (Admin)" && pass === "admin83") {
+                isAuth = true;
+            } else if (userSelection === "Tessa" && pass === "arango") {
+                isAuth = true;
+            } else if (malagasyPlayers.includes(simpleUsername) && userSelection !== "Enzo (Admin)" && userSelection !== "Tessa") {
+                if (pass === "fcmalagasy") isAuth = true;
+            } else if (!malagasyPlayers.includes(simpleUsername)) {
+                isAuth = true;
+            }
+
+            if (isAuth) {
+                currentUser = userSelection;
+                document.getElementById('auth-overlay').style.display = 'none';
+                document.getElementById('main-content').style.display = 'block';
+                
+                if(isAdmin()) {
+                    document.getElementById('admin-tab').style.display = 'block';
+                }
+                
+                initApp();
+            } else {
+                document.getElementById('auth-error').style.display = 'block';
+            }
+        }
+
+        function initApp() { 
+            renderClassement();
+            renderEquipes(); 
+            renderMatchs();
+            renderEvents();
+            renderChat();
+            renderAnnonces();
+            checkUrgencies();
+            
+            const selects = [
+                document.getElementById('home-team'), 
+                document.getElementById('away-team'),
+                document.getElementById('lucky-home'),
+                document.getElementById('lucky-away'),
+                document.getElementById('edit-class-team')
+            ];
+            
+            selects.forEach(sel => {
+                sel.innerHTML = "";
+                data.equipes.forEach(e => sel.innerHTML += `<option value="${e.nom}">${e.nom}</option>`);
+            });
+        }
+
+        function checkUrgencies() {
+            let urgencies = JSON.parse(localStorage.getItem('urgencies') || "{}");
+            if(urgencies[currentUser]) {
+                alert("⚠️ MESSAGE D'URGENCE DE L'ADMINISTRATEUR ⚠️\n\n" + urgencies[currentUser]);
+                delete urgencies[currentUser];
+                localStorage.setItem('urgencies', JSON.stringify(urgencies));
+                syncData(); // <-- Synchronisation
+            }
+        }
+
+        function actionUser(action) {
+            let targetUser = document.getElementById('manage-user').value;
+            
+            if(action === 'ban') {
+                let banned = JSON.parse(localStorage.getItem('banned_users') || "[]");
+                if(!banned.includes(targetUser)) banned.push(targetUser);
+                localStorage.setItem('banned_users', JSON.stringify(banned));
+                alert(targetUser + " a été banni !");
+            } 
+            else if(action === 'urgency') {
+                let urgencies = JSON.parse(localStorage.getItem('urgencies') || "{}");
+                urgencies[targetUser] = "Veuillez consulter l'application immédiatement pour une annonce importante de l'Admin !";
+                localStorage.setItem('urgencies', JSON.stringify(urgencies));
+                alert("Message d'urgence programmé pour " + targetUser);
+            }
+            else if(action === 'admin') {
+                let extraAdmins = JSON.parse(localStorage.getItem('extra_admins') || "[]");
+                if(!extraAdmins.includes(targetUser)) extraAdmins.push(targetUser);
+                localStorage.setItem('extra_admins', JSON.stringify(extraAdmins));
+                alert(targetUser + " possède maintenant les droits d'administration !");
+            }
+            syncData(); // <-- Synchronisation
+        }
+
+        /* ----- GESTION DES ANNONCES ----- */
+        function postAnnonce() {
+            let title = document.getElementById('annonce-title').value;
+            let text = document.getElementById('annonce-text').value;
+            let img = document.getElementById('annonce-img').value;
+            let mention = document.getElementById('annonce-mention').value;
+
+            if(!title || !text) return alert("Veuillez renseigner un titre et un message !");
+
+            let annonces = JSON.parse(localStorage.getItem('annonces') || "[]");
+            
+            let d = new Date();
+            let dateStr = ("0"+d.getDate()).slice(-2) + "/" + ("0"+(d.getMonth()+1)).slice(-2) + "/" + d.getFullYear() + " à " + ("0"+d.getHours()).slice(-2) + ":" + ("0"+d.getMinutes()).slice(-2);
+
+            annonces.unshift({ title, text, img, mention, date: dateStr, author: currentUser });
+            localStorage.setItem('annonces', JSON.stringify(annonces));
+            syncData(); // <-- Synchronisation
+
+            document.getElementById('annonce-title').value = "";
+            document.getElementById('annonce-text').value = "";
+            document.getElementById('annonce-img').value = "";
+            document.getElementById('annonce-mention').value = "";
+
+            renderAnnonces();
+            alert("Annonce publiée avec succès !");
+            switchSection('annonces', document.querySelector('.nav-btn:nth-child(2)'));
+        }
+
+        function renderAnnonces() {
+            let annonces = JSON.parse(localStorage.getItem('annonces') || "[]");
+            let list = document.getElementById('annonces-list');
+            
+            if(annonces.length === 0) {
+                list.innerHTML = "<p style='color: var(--text-secondary); text-align: center; font-family: Arial;'>Aucune annonce n'a été publiée pour le moment.</p>";
+                return;
+            }
+
+            list.innerHTML = annonces.map(a => {
+                let imgHtml = a.img ? `<img src="${a.img}" style="max-width: 100%; border-radius: 8px; margin-top: 15px; border: 1px solid #333;" alt="Image d'illustration">` : "";
+                let mentionHtml = a.mention ? `<div style="margin-bottom: 10px;"><span style="background: var(--accent-color); color: #000; padding: 4px 8px; border-radius: 4px; font-weight: bold; font-size: 13px;">🔔 ${a.mention}</span></div>` : "";
+                
+                return `
+                <div class="match-card" style="border-left: 4px solid #00bfff;">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 15px;">
+                        <h3 style="margin: 0; color: #00bfff;">${a.title}</h3>
+                        <span style="font-size: 11px; color: #777; font-family: 'Arial', sans-serif; white-space: nowrap; margin-left: 10px;">${a.date}</span>
+                    </div>
+                    ${mentionHtml}
+                    <p style="font-family: 'Arial', sans-serif; line-height: 1.5; color: #eee; margin-top: 0;">${a.text}</p>
+                    ${imgHtml}
+                    <div style="margin-top: 15px; font-size: 11px; color: #555; text-align: right; font-family: 'Arial', sans-serif; border-top: 1px solid #222; padding-top: 10px;">
+                        ✍️ Rédigé par l'Admin
+                    </div>
+                </div>
+                `;
+            }).join('');
+        }
+
+        function createEvent() {
+            let ev = {
+                type: document.getElementById('event-type').value,
+                date: document.getElementById('event-date').value
+            };
+            if(!ev.date) return alert("Veuillez choisir une date !");
+            
+            let events = JSON.parse(localStorage.getItem('events') || "[]");
+            events.push(ev);
+            localStorage.setItem('events', JSON.stringify(events));
+            syncData(); // <-- Synchronisation
+
+            renderEvents();
+            alert("L'événement a été créé avec succès !");
+        }
+
+        function renderEvents() {
+            let events = JSON.parse(localStorage.getItem('events') || "[]");
+            document.getElementById('event-list').innerHTML = events.map(e => `
+                <div class="match-card event-card">
+                    <strong style="color: #ff9900;">✨ ÉVÉNEMENT SPÉCIAL ✨</strong><br><br>
+                    <span style="font-family: 'Arial', sans-serif;">Type : ${e.type}</span><br>
+                    <span style="font-family: 'Arial', sans-serif;">📅 Date : ${e.date}</span>
+                </div>
+            `).join('');
+        }
+
+        /* ----- GESTION DU CLASSEMENT ----- */
+        function renderClassement() {
+            let stats = JSON.parse(localStorage.getItem('classement_stats') || "{}");
+            
+            let listeClassement = data.equipes.map(e => {
+                if(!stats[e.nom]) stats[e.nom] = { mj: 0, pts: 0 };
+                return { nom: e.nom, mj: stats[e.nom].mj, pts: stats[e.nom].pts };
+            });
+
+            listeClassement.sort((a, b) => b.pts - a.pts);
+
+            document.getElementById('table-body').innerHTML = listeClassement.map(e => `
+                <tr><td>${e.nom}</td><td>${e.mj}</td><td style="color: var(--accent-color); font-weight: bold;">${e.pts}</td></tr>
+            `).join('');
+        }
+
+        function updateClassement() {
+            let team = document.getElementById('edit-class-team').value;
+            let mj = document.getElementById('edit-class-mj').value;
+            let pts = document.getElementById('edit-class-pts').value;
+            
+            if(mj === "" || pts === "") return alert("Veuillez remplir les matchs joués et les points.");
+            
+            let stats = JSON.parse(localStorage.getItem('classement_stats') || "{}");
+            stats[team] = { mj: parseInt(mj), pts: parseInt(pts) };
+            localStorage.setItem('classement_stats', JSON.stringify(stats));
+            syncData(); // <-- Synchronisation
+            
+            document.getElementById('edit-class-mj').value = "";
+            document.getElementById('edit-class-pts').value = "";
+            renderClassement();
+            alert("Le classement a été mis à jour avec succès !");
+        }
+
+        function renderEquipes() { 
+            document.getElementById('team-list').innerHTML = data.equipes.map(e => `
+                <div class="team-card">
+                    <strong style="color: var(--accent-color); font-size: 18px;">${e.nom}</strong><br>
+                    <div style="font-family: 'Arial', sans-serif; color: #ddd; margin-top: 8px;">${e.joueurs.join(' • ') || 'Aucun joueur'}</div>
+                </div>
+            `).join(''); 
+        }
+
+        /* ----- GESTION DES MATCHS ----- */
+        function addMatch() {
+            let m = { 
+                home: document.getElementById('home-team').value, 
+                away: document.getElementById('away-team').value, 
+                date: document.getElementById('match-date').value, 
+                time: document.getElementById('match-time').value, 
+                place: document.getElementById('match-place').value,
+                score: null
+            };
+            let matches = JSON.parse(localStorage.getItem('matches') || "[]");
+            matches.push(m);
+            localStorage.setItem('matches', JSON.stringify(matches));
+            syncData(); // <-- Synchronisation
+
+            renderMatchs();
+            alert("Match planifié avec succès !");
+        }
+
+        function renderMatchs() {
+            let matches = JSON.parse(localStorage.getItem('matches') || "[]");
+            document.getElementById('match-list').innerHTML = matches.map((m, index) => {
+                let scoreText = m.score ? m.score : 'VS';
+                
+                let adminControls = isAdmin() ? `
+                    <div style="margin-top: 15px; display: flex; gap: 8px; border-top: 1px solid #333; padding-top: 10px;">
+                        <button onclick="editMatchScore(${index})" class="btn-edit" style="font-size: 11px; padding: 8px;">✏️ Modifier Score</button>
+                        <button onclick="deleteMatch(${index})" class="btn-danger" style="font-size: 11px; padding: 8px;">🗑️ Supprimer</button>
+                    </div>
+                ` : '';
+
+                return `
+                <div class="match-card">
+                    <strong style="font-size: 16px;">${m.home} <span style="color: var(--accent-color); font-size: 18px;">${scoreText}</span> ${m.away}</strong><br><br>
+                    <div style="font-family: 'Arial', sans-serif; color: #ccc;">
+                        📅 ${m.date} à ${m.time}<br>
+                        📍 ${m.place}
+                    </div>
+                    ${adminControls}
+                </div>
+                `;
+            }).join('');
+        }
+
+        function editMatchScore(index) {
+            let newScore = prompt("Veuillez entrer le score final (ex: 2 - 1) :");
+            if(newScore !== null && newScore.trim() !== "") {
+                let matches = JSON.parse(localStorage.getItem('matches') || "[]");
+                matches[index].score = newScore;
+                localStorage.setItem('matches', JSON.stringify(matches));
+                syncData(); // <-- Synchronisation
+                renderMatchs();
+            }
+        }
+
+        function deleteMatch(index) {
+            if(confirm("Êtes-vous sûr de vouloir supprimer définitivement ce match ?")) {
+                let matches = JSON.parse(localStorage.getItem('matches') || "[]");
+                matches.splice(index, 1);
+                localStorage.setItem('matches', JSON.stringify(matches));
+                syncData(); // <-- Synchronisation
+                renderMatchs();
+            }
+        }
+
+        /* ----- GESTION DU CHAT ET BADGES ----- */
+        function sendMessage() {
+            const input = document.getElementById('chat-input');
+            if(!input.value.trim()) return;
+            let msgs = JSON.parse(localStorage.getItem('chat_msgs') || "[]");
+            msgs.push({ user: currentUser, text: input.value });
+            localStorage.setItem('chat_msgs', JSON.stringify(msgs));
+            syncData(); // <-- Synchronisation
+            
+            input.value = "";
+            renderChat();
+        }
+
+        function renderChat() {
+            const chatBox = document.getElementById('chat-box');
+            let msgs = JSON.parse(localStorage.getItem('chat_msgs') || "[]");
+            let userBadges = JSON.parse(localStorage.getItem('user_badges') || "{}");
+
+            chatBox.innerHTML = msgs.map(m => {
+                let badgeHTML = userBadges[m.user] ? `<span class="badge">${userBadges[m.user]}</span>` : "";
+                return `
+                <div class="chat-msg">
+                    <strong style="color: var(--accent-color);">${m.user}</strong>${badgeHTML} <br>
+                    <span style="color: #eee;">${m.text}</span>
+                </div>
+                `;
+            }).join('');
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        /* ----- ROUE DE LA FORTUNE ----- */
+        function spinWheel() {
+            let btn = document.getElementById('spin-btn');
+            let icon = document.getElementById('wheel-icon');
+            let resDiv = document.getElementById('wheel-result');
+            
+            let lastSpins = JSON.parse(localStorage.getItem('last_spins') || "{}");
+            let today = new Date().toDateString(); 
+
+            if (lastSpins[currentUser] === today) {
+                resDiv.innerHTML = "<strong style='color:#ff4444;'>Reviens demain ! ⏳</strong><br><small style='color:#ccc;'>Tu as déjà utilisé ton lancer gratuit d'aujourd'hui.</small>";
+                return;
+            }
+
+            btn.disabled = true;
+            resDiv.innerHTML = "<span style='color: var(--text-secondary);'>La roue tourne... 🌀</span>";
+            icon.style.animation = "spin 1.5s cubic-bezier(0.175, 0.885, 0.32, 1.275)";
+
+            setTimeout(() => {
+                icon.style.animation = "none";
+                
+                lastSpins[currentUser] = today;
+                localStorage.setItem('last_spins', JSON.stringify(lastSpins));
+
+                let rand = Math.random();
+                
+                if (rand < 0.70) {
+                    resDiv.innerHTML = "<strong style='color:#ff4444;'>Rien du tout... 😥</strong><br><small style='color:#ccc;'>Ce n'est pas grave, retente ta chance demain !</small>";
+                } 
+                else if (rand < 0.98) {
+                    let gagné = badgesPossibles[Math.floor(Math.random() * badgesPossibles.length)];
+                    resDiv.innerHTML = `<strong style='color:var(--accent-color);'>🎉 FÉLICITATIONS ! 🎉</strong><br>Vous avez gagné le badge exclusif : <strong>${gagné}</strong> !<br><small style='color:#ccc;'>Il s'affiche maintenant à côté de votre nom dans la discussion.</small>`;
+                    
+                    let userBadges = JSON.parse(localStorage.getItem('user_badges') || "{}");
+                    userBadges[currentUser] = gagné; 
+                    localStorage.setItem('user_badges', JSON.stringify(userBadges));
+                    renderChat(); 
+                } 
+                else {
+                    resDiv.innerHTML = `<strong style='color:#00ff00; font-size: 20px;'>🎁 INCROYABLE !!! 🎁</strong><br>Vous venez de gagner l'<strong>Édition Deluxe Gratuite</strong> !<br><br><small style='color:#fff; background:#222; padding:10px; border-radius:5px; display:inline-block;'>📸 <strong>Prenez un screenshot</strong> de ce message et envoyez-le à Enzo (Admin) pour recevoir votre code d'accès lors de la sortie officielle !</small>`;
+                }
+                
+                syncData(); // <-- Synchronisation des résultats de la roue
+                btn.disabled = false;
+            }, 1500);
+        }
+
+        /* ----- COUP DE CHANCE ----- */
+        function generateRandomMatch() {
+            const homeName = document.getElementById('lucky-home').value;
+            const awayName = document.getElementById('lucky-away').value;
+            
+            if(homeName === awayName) {
+                alert("Impossible de jouer contre soi-même !");
+                return;
+            }
+            
+            const t1 = data.equipes.find(e => e.nom === homeName);
+            const t2 = data.equipes.find(e => e.nom === awayName);
+            
+            const winner = Math.random() > 0.5 ? t1 : t2;
+            const loser = winner === t1 ? t2 : t1;
+            const time = Math.floor(Math.random() * 20) + 1; 
+            
+            let scorer = "Buteur Inconnu";
+            if(winner.joueurs.length > 0) {
+                scorer = winner.joueurs[Math.floor(Math.random() * winner.joueurs.length)];
+            }
+            
+            document.getElementById('result-match').innerHTML = `
+                <div class="match-card" style="border-color: var(--accent-color); text-align: center; animation: popIn 0.3s ease;">
+                    <div style="font-size: 20px; margin-bottom: 10px;">
+                        <strong>${winner.nom}</strong> <span style="color: var(--accent-color);">1 - 0</span> <strong>${loser.nom}</strong>
+                    </div>
+                    <div style="font-family: 'Arial', sans-serif; color: #ddd;">
+                        ⚽ Buteur: <strong style="color: #fff;">${scorer}</strong> <span style="color: var(--text-secondary);">(${time}e min)</span>
+                    </div>
+                </div>
+            `;
+        }
+
+        function switchSection(id, btn) {
+            document.querySelectorAll('.app-section').forEach(s => s.classList.remove('active'));
+            document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+            btn.classList.add('active');
+        }
+    </script>
+</body>
+</html>
